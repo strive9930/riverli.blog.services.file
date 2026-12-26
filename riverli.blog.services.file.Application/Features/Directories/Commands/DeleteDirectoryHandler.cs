@@ -1,6 +1,8 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
+using RiverLi.DDD.Core.Application.Common.Interfaces;
 using RiverLi.DDD.Core.Application.Common.Models;
+using riverli.blog.services.file.Application.Constants;
 using riverli.blog.services.file.Application.Interfaces;
 
 namespace riverli.blog.services.file.Application.Features.Directories.Commands;
@@ -10,25 +12,32 @@ public class DeleteDirectoryHandler : IRequestHandler<DeleteDirectoryCommand, Re
     private readonly IFileDirectoryRepository _directoryRepository;
     private readonly IFileRepository _fileRepository;
     private readonly IStorageService _storageService;
+    private readonly ICurrentUser _currentUser;
     private readonly ILogger<DeleteDirectoryHandler> _logger;
 
     public DeleteDirectoryHandler(
         IFileDirectoryRepository directoryRepository,
         IFileRepository fileRepository,
         IStorageService storageService,
+        ICurrentUser currentUser,
         ILogger<DeleteDirectoryHandler> logger)
     {
         _directoryRepository = directoryRepository;
         _fileRepository = fileRepository;
         _storageService = storageService;
+        _currentUser = currentUser;
         _logger = logger;
     }
 
     public async Task<Result> Handle(DeleteDirectoryCommand request, CancellationToken cancellationToken)
     {
         var directory = await _directoryRepository.GetByIdAsync(request.DirectoryId, cancellationToken);
-        if (directory is null)
+        if (directory is null || directory.IsDeleted)
             return Result.FailResult("目录不存在", 404);
+
+        // P0：删目录仅所有者或管理员（Creator 为空的存量目录仅 Admin）
+        if (!FileSecurity.CanModify(directory.Creator, _currentUser))
+            return Result.FailResult("无权删除该目录", 403);
 
         // 检查是否有子文件
         var files = await _fileRepository.GetByDirectoryIdRecursiveAsync(request.DirectoryId, cancellationToken);

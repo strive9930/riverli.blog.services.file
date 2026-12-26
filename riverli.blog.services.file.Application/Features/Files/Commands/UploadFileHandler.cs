@@ -38,12 +38,29 @@ public class UploadFileHandler : IRequestHandler<UploadFileCommand, Result<Guid>
     {
         var file = request.File;
 
+        if (file is null || file.Length == 0)
+            return Result<Guid>.FailResult("请选择要上传的文件", 400);
+
         // 校验文件大小
         if (file.Length > FileConstants.MaxFileSize)
             return Result<Guid>.FailResult($"文件大小不能超过 {FileConstants.MaxFileSize / 1024 / 1024}MB", 400);
 
-        // 确定存储桶
-        var bucket = request.Bucket ?? DetermineBucket(file.ContentType);
+        // P0：扩展名 + MIME 配对白名单（拒绝可执行/脚本/双扩展名/伪装类型）
+        if (!FileSecurity.TryValidateUpload(file.FileName, file.ContentType, imageOnly: false, out var uploadError))
+            return Result<Guid>.FailResult(uploadError, 400);
+
+        // 确定存储桶；用户指定桶时做白名单字符校验，防桶路径穿越
+        string bucket;
+        if (!string.IsNullOrWhiteSpace(request.Bucket))
+        {
+            if (!FileSecurity.IsValidBucket(request.Bucket))
+                return Result<Guid>.FailResult("存储桶名称不合法", 400);
+            bucket = request.Bucket;
+        }
+        else
+        {
+            bucket = DetermineBucket(file.FileName);
+        }
 
         // 上传到存储服务
         await using var stream = file.OpenReadStream();
@@ -94,10 +111,11 @@ public class UploadFileHandler : IRequestHandler<UploadFileCommand, Result<Guid>
         return Result<Guid>.SuccessResult(fileItem.Id, "文件上传成功");
     }
 
-    private static string DetermineBucket(string contentType)
+    private static string DetermineBucket(string fileName)
     {
-        if (FileConstants.ImageContentTypes.Contains(contentType))
-            return FileConstants.ImageBucket;
-        return FileConstants.DefaultBucket;
+        var extension = Path.GetExtension(fileName).TrimStart('.');
+        return FileSecurity.IsImageExtension(extension)
+            ? FileConstants.ImageBucket
+            : FileConstants.DefaultBucket;
     }
 }

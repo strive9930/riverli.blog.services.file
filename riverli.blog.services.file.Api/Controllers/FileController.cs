@@ -30,6 +30,10 @@ public class FileController : BaseApiController
         if (file is null || file.Length == 0)
             return BadRequest(ApiResult.FailResult("请选择要上传的文件", 400));
 
+        // P0：图片上传单独校验（扩展名 + MIME 配对白名单，仅图片类）
+        if (!FileSecurity.TryValidateUpload(file.FileName, file.ContentType, imageOnly: true, out var uploadError))
+            return BadRequest(ApiResult.FailResult(uploadError, 400));
+
         var storageService = HttpContext.RequestServices.GetRequiredService<IStorageService>();
         var fileRepository = HttpContext.RequestServices.GetRequiredService<IFileRepository>();
         var currentUser = HttpContext.RequestServices.GetRequiredService<ICurrentUser>();

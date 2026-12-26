@@ -32,12 +32,22 @@ public class FileRepository : IFileRepository
         string? contentType = null,
         int pageIndex = 1,
         int pageSize = 20,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? viewerId = null,
+        bool viewerIsAdmin = false)
     {
         var query = _context.Files
             .Include(f => f.Directory)
             .Include(f => f.Tags)
             .AsQueryable();
+
+        // P0 可见性过滤：管理员全可见；其余仅公开文件或本人文件
+        if (!viewerIsAdmin)
+        {
+            query = string.IsNullOrWhiteSpace(viewerId)
+                ? query.Where(f => f.IsPublic)
+                : query.Where(f => f.IsPublic || f.Creator == viewerId);
+        }
 
         if (directoryId.HasValue)
             query = query.Where(f => f.DirectoryId == directoryId.Value);
@@ -56,13 +66,26 @@ public class FileRepository : IFileRepository
         return (items, totalCount);
     }
 
-    public async Task<List<FileItem>> GetByTagIdAsync(Guid tagId, CancellationToken cancellationToken = default)
-        => await _context.Files
+    public async Task<List<FileItem>> GetByTagIdAsync(Guid tagId, CancellationToken cancellationToken = default,
+        string? viewerId = null, bool viewerIsAdmin = false)
+    {
+        var query = _context.Files
             .Include(f => f.Directory)
             .Include(f => f.Tags)
-            .Where(f => f.Tags.Any(t => t.Id == tagId))
+            .Where(f => f.Tags.Any(t => t.Id == tagId));
+
+        // P0 可见性过滤（同分页列表）
+        if (!viewerIsAdmin)
+        {
+            query = string.IsNullOrWhiteSpace(viewerId)
+                ? query.Where(f => f.IsPublic)
+                : query.Where(f => f.IsPublic || f.Creator == viewerId);
+        }
+
+        return await query
             .OrderByDescending(f => f.CreateTime)
             .ToListAsync(cancellationToken);
+    }
 
     public async Task<List<FileItem>> GetByDirectoryIdRecursiveAsync(Guid directoryId, CancellationToken cancellationToken = default)
     {

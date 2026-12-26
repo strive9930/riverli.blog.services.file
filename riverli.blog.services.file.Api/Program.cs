@@ -132,6 +132,12 @@ app.Run();
 /// <summary>
 /// 文件服务只面向已完成身份认证的用户开放。
 /// 共享过滤器仍负责做登录与路由校验，避免因未注册权限检查器而返回 500。
+/// P0 安全封口评估结论：不改成基于 perm 声明的检查器——File 接口的 perm 记录
+/// 可能未在 Identity 侧配置，贸然切换会误伤正常登录用户（尤其管理员发文配图链路）。
+/// 改在处理器层做所有者/管理员校验封口（私有详情 404、改删 403、列表过滤、
+/// 上传类型与桶校验），见 Application/Constants/FileSecurity.cs。
+/// 残余风险：任意已登录用户仍可达接口，但只能操作自己的文件（公开文件可读）；
+/// 后续若 Identity 补齐 File 的 perm 配置，可再切换为 JwtClaims 风格检查器收紧。
 /// </summary>
 internal sealed class AuthenticatedUserPermissionChecker : IApiPermissionChecker
 {

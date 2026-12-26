@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
+using RiverLi.DDD.Core.Application.Common.Interfaces;
 using RiverLi.DDD.Core.Application.Common.Models;
 using riverli.blog.services.file.Application.Interfaces;
 using riverli.blog.services.file.Domain.Entities;
@@ -9,11 +10,14 @@ namespace riverli.blog.services.file.Application.Features.Tags.Commands;
 public class CreateTagHandler : IRequestHandler<CreateTagCommand, Result<Guid>>
 {
     private readonly IFileTagRepository _tagRepository;
+    private readonly ICurrentUser _currentUser;
     private readonly ILogger<CreateTagHandler> _logger;
 
-    public CreateTagHandler(IFileTagRepository tagRepository, ILogger<CreateTagHandler> logger)
+    public CreateTagHandler(IFileTagRepository tagRepository, ICurrentUser currentUser,
+        ILogger<CreateTagHandler> logger)
     {
         _tagRepository = tagRepository;
+        _currentUser = currentUser;
         _logger = logger;
     }
 
@@ -26,7 +30,9 @@ public class CreateTagHandler : IRequestHandler<CreateTagCommand, Result<Guid>>
         var tag = new FileTag
         {
             Name = request.Name,
-            Color = request.Color
+            Color = request.Color,
+            // 显式填 Creator（不只依赖 DbContext 自动填充），供删标签所有者校验
+            Creator = _currentUser.Id
         };
 
         await _tagRepository.AddAsync(tag, cancellationToken);

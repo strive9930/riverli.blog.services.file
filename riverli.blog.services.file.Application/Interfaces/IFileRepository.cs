@@ -12,10 +12,14 @@ public interface IFileRepository
 
     Task<FileItem?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<FileItem?> GetByStoredNameAsync(string storedName, CancellationToken cancellationToken = default);
+    // viewerId/viewerIsAdmin 用于可见性过滤：公开文件或所有者本人可见，管理员全可见；
+    // 默认（未传 viewer）仅返回公开文件，安全默认。
     Task<(IReadOnlyList<FileItem> Items, int TotalCount)> GetPagedListAsync(
         Guid? directoryId = null, string? keyword = null, string? contentType = null,
-        int pageIndex = 1, int pageSize = 20, CancellationToken cancellationToken = default);
-    Task<List<FileItem>> GetByTagIdAsync(Guid tagId, CancellationToken cancellationToken = default);
+        int pageIndex = 1, int pageSize = 20, CancellationToken cancellationToken = default,
+        string? viewerId = null, bool viewerIsAdmin = false);
+    Task<List<FileItem>> GetByTagIdAsync(Guid tagId, CancellationToken cancellationToken = default,
+        string? viewerId = null, bool viewerIsAdmin = false);
     Task<List<FileItem>> GetByDirectoryIdRecursiveAsync(Guid directoryId, CancellationToken cancellationToken = default);
 
     Task<FileItem> AddAsync(FileItem entity, CancellationToken cancellationToken = default);

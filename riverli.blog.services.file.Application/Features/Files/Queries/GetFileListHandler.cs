@@ -1,5 +1,7 @@
 using MediatR;
+using RiverLi.DDD.Core.Application.Common.Interfaces;
 using RiverLi.DDD.Core.Application.Common.Models;
+using riverli.blog.services.file.Application.Constants;
 using riverli.blog.services.file.Application.DTOs;
 using riverli.blog.services.file.Application.Interfaces;
 
@@ -8,10 +10,12 @@ namespace riverli.blog.services.file.Application.Features.Files.Queries;
 public class GetFileListHandler : IRequestHandler<GetFileListQuery, PagedResult<FileDto>>
 {
     private readonly IFileRepository _fileRepository;
+    private readonly ICurrentUser _currentUser;
 
-    public GetFileListHandler(IFileRepository fileRepository)
+    public GetFileListHandler(IFileRepository fileRepository, ICurrentUser currentUser)
     {
         _fileRepository = fileRepository;
+        _currentUser = currentUser;
     }
 
     public async Task<PagedResult<FileDto>> Handle(GetFileListQuery request, CancellationToken cancellationToken)
@@ -19,9 +23,13 @@ public class GetFileListHandler : IRequestHandler<GetFileListQuery, PagedResult<
         List<Domain.Entities.FileItem> files;
         int totalCount;
 
+        // P0：列表按公开/所有者/管理员过滤（仓储层过滤，保证分页总数正确）
+        var viewerIsAdmin = FileSecurity.IsAdmin(_currentUser);
+
         if (request.TagId.HasValue)
         {
-            files = await _fileRepository.GetByTagIdAsync(request.TagId.Value, cancellationToken);
+            files = await _fileRepository.GetByTagIdAsync(request.TagId.Value, cancellationToken,
+                viewerId: _currentUser.Id, viewerIsAdmin: viewerIsAdmin);
             totalCount = files.Count;
             files = files.Skip((request.PageIndex - 1) * request.PageSize).Take(request.PageSize).ToList();
         }
@@ -29,7 +37,8 @@ public class GetFileListHandler : IRequestHandler<GetFileListQuery, PagedResult<
         {
             var result = await _fileRepository.GetPagedListAsync(
                 request.DirectoryId, request.Keyword, request.ContentType,
-                request.PageIndex, request.PageSize, cancellationToken);
+                request.PageIndex, request.PageSize, cancellationToken,
+                viewerId: _currentUser.Id, viewerIsAdmin: viewerIsAdmin);
             files = result.Items.ToList();
             totalCount = result.TotalCount;
         }

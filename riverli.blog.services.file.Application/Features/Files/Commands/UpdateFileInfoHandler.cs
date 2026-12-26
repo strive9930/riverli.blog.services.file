@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.Extensions.Logging;
 using RiverLi.Blog.Infrastructure.Shared.Auth;
 using RiverLi.DDD.Core.Application.Common.Models;
+using riverli.blog.services.file.Application.Constants;
 using riverli.blog.services.file.Application.Interfaces;
 using RiverLi.DDD.Core.Application.Common.Interfaces;
 
@@ -29,8 +30,16 @@ public class UpdateFileInfoHandler : IRequestHandler<UpdateFileInfoCommand, Resu
     public async Task<Result> Handle(UpdateFileInfoCommand request, CancellationToken cancellationToken)
     {
         var file = await _fileRepository.GetByIdAsync(request.FileId, cancellationToken);
-        if (file is null)
+        if (file is null || file.IsDeleted)
             return Result.FailResult("文件不存在", 404);
+
+        // P0：改名/改信息仅所有者或管理员（Creator 为空的存量文件仅 Admin）
+        if (!FileSecurity.CanModify(file.Creator, _currentUser))
+            return Result.FailResult("无权修改该文件", 403);
+
+        if (request.FileName is not null
+            && !FileSecurity.TryValidateRename(request.FileName, file.Extension, out var renameError))
+            return Result.FailResult(renameError, 400);
 
         file.UpdateInfo(request.FileName ?? file.FileName, request.Description, request.IsPublic);
 

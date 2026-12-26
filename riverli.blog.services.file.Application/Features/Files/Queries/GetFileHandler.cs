@@ -1,5 +1,7 @@
 using MediatR;
+using RiverLi.DDD.Core.Application.Common.Interfaces;
 using RiverLi.DDD.Core.Application.Common.Models;
+using riverli.blog.services.file.Application.Constants;
 using riverli.blog.services.file.Application.DTOs;
 using riverli.blog.services.file.Application.Interfaces;
 
@@ -8,16 +10,19 @@ namespace riverli.blog.services.file.Application.Features.Files.Queries;
 public class GetFileHandler : IRequestHandler<GetFileQuery, Result<FileDto>>
 {
     private readonly IFileRepository _fileRepository;
+    private readonly ICurrentUser _currentUser;
 
-    public GetFileHandler(IFileRepository fileRepository)
+    public GetFileHandler(IFileRepository fileRepository, ICurrentUser currentUser)
     {
         _fileRepository = fileRepository;
+        _currentUser = currentUser;
     }
 
     public async Task<Result<FileDto>> Handle(GetFileQuery request, CancellationToken cancellationToken)
     {
         var file = await _fileRepository.GetByIdAsync(request.FileId, cancellationToken);
-        if (file is null || file.IsDeleted)
+        // P0：私有文件非所有者/管理员一律 404（不泄露存在性）；公开文件已登录用户可读
+        if (file is null || file.IsDeleted || !FileSecurity.CanRead(file.IsPublic, file.Creator, _currentUser))
             return Result<FileDto>.FailResult("文件不存在", 404);
 
         var dto = MapToDto(file);
