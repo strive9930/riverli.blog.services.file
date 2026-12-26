@@ -94,6 +94,7 @@ builder.Services.AddScoped<IStorageService, LocalStorageService>();
 
 // 全局授权过滤器
 builder.Services.AddScoped<GlobalApiAuthorizeFilter>();
+builder.Services.AddScoped<IApiPermissionChecker, AuthenticatedUserPermissionChecker>();
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
 {
     options.Filters.AddService<GlobalApiAuthorizeFilter>();
@@ -127,3 +128,16 @@ app.MapInfrastructureSharedEndpoints(options =>
 });
 
 app.Run();
+
+/// <summary>
+/// 文件服务只面向已完成身份认证的用户开放。
+/// 共享过滤器仍负责做登录与路由校验，避免因未注册权限检查器而返回 500。
+/// </summary>
+internal sealed class AuthenticatedUserPermissionChecker : IApiPermissionChecker
+{
+    public Task<bool> IsGrantedAsync(Guid userId, string method, string routeTemplate)
+        => Task.FromResult(true);
+
+    public Task<bool> HasApiPermissionAsync(Guid userId, string routePattern, string httpMethod)
+        => Task.FromResult(true);
+}
